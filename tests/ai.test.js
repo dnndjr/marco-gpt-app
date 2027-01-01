@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ask,image,provider} from '../ai.js';
+const realFetch=globalThis.fetch;
+test.beforeEach(()=>{process.env.AI_PROVIDER='ollama';delete process.env.GEMINI_API_KEY;delete process.env.OPENAI_API_KEY});
+test.afterEach(()=>{globalThis.fetch=realFetch});
+test('no-key chat selects Ollama and sends correct history',async()=>{assert.equal(provider(),'ollama');globalThis.fetch=async(url,opts)=>{assert.equal(url,'http://127.0.0.1:11434/api/chat');const b=JSON.parse(opts.body);assert.equal(b.stream,false);assert.equal(b.messages[1].role,'assistant');assert.equal(b.messages.at(-1).content,'hello');assert.equal(opts.headers.authorization,undefined);return Response.json({message:{content:'नमस्ते'}})};assert.equal(await ask('hello',[{role:'ai',text:'prior'}]),'नमस्ते')});
+test('local text attachments are decoded into the prompt',async()=>{globalThis.fetch=async(_,opts)=>{assert.match(JSON.parse(opts.body).messages.at(-1).content,/my text/);return Response.json({message:{content:'ok'}})};assert.equal(await ask('read',[],{type:'text/plain',data:Buffer.from('my text').toString('base64')}),'ok')});
+test('text-only local model does not pretend to understand photos or PDF',async()=>{await assert.rejects(ask('read',[],{type:'application/pdf',data:'abc'}),/text attachments only/)});
+test('provider limit is surfaced instead of inventing free credit',async()=>{globalThis.fetch=async()=>Response.json({}, {status:429});await assert.rejects(ask('hello'),/App credits cannot pay/)});
+test('OpenAI failure is not recursively retried or an undefined-variable crash',async()=>{process.env.AI_PROVIDER='openai';process.env.OPENAI_API_KEY='synthetic-test-only';process.env.OPENAI_MODEL='test-model';let count=0;globalThis.fetch=async()=>{count++;return Response.json({}, {status:401})};await assert.rejects(ask('hello'),/rejected access/);assert.equal(count,1)});
+test('unconfigured image generation never forwards prompts to a public service',async()=>{delete process.env.CF_ACCOUNT_ID;delete process.env.CF_API_TOKEN;globalThis.fetch=()=>{throw Error('unexpected request')};await assert.rejects(image('a lake'),/not configured/)});
+test('malformed history is refused',async()=>assert.rejects(ask('hi',{}),/Invalid chat/));

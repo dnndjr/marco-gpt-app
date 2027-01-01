@@ -1,0 +1,118 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Marco GPT</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://accounts.google.com/gsi/client"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;font:16px system-ui;color:#eaf6ff;background:linear-gradient(120deg,#071a2f,#0f3b57,#12304f,#1b2250);background-size:300% 300%;animation:bg 14s ease infinite alternate}
+@keyframes bg{to{background-position:100% 100%}}@media(prefers-reduced-motion){body{animation:none}}
+select option{color:#000}header,footer{padding:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}header b{flex:1}
+main{flex:1;overflow:auto;padding:12px;width:100%;max-width:760px;margin:auto}
+.m{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;padding:12px;border-radius:14px;background:#ffffff14}.me{background:#0d9488;margin-left:15%}.m img{max-width:100%}
+textarea,button,input{font:inherit;border:0;border-radius:10px;padding:10px;background:#ffffff22;color:inherit}#q{flex:1;min-width:60px;width:0;}#lg{max-width:78px}footer{flex-wrap:nowrap!important}#q{resize:vertical;max-height:40dvh}button{cursor:pointer}:focus-visible{outline:2px solid #5eead4}
+pre{background:#03101f;padding:10px;border-radius:10px;overflow:auto;direction:ltr;text-align:left;white-space:pre}
+</style></head><body>
+<div id="inst" hidden style="display:flex;gap:8px;align-items:center;padding:10px;background:#0d9488"><span style="flex:1" dir="auto">Marco GPT ایپ انسٹال کریں</span><button id="ib">Install</button><button id="il" aria-label="Back">Back</button></div><header><img src="icon.png" width="36" style="border-radius:10px" alt=""><b>Marco GPT</b><span id="g"></span><select id="old" aria-label="Saved chats" onchange="openChat()"></select><button onclick="newChat()">New chat</button><button onclick="key()">API key</button><button onclick="wa()">WhatsApp</button><button onclick="status();st.showModal()" aria-label="Settings">⚙️</button></header>
+<details style="padding:0 12px"><summary>Photo and video editor</summary><p>Photo or video <input type="file" id="ef" accept="image/*,video/*"></p><p>Song (video only) <input type="file" id="es" accept="audio/*"></p><select id="fx"><option value="hd">Sharpen</option><option value="bw">Black and white</option><option value="warm">Warm</option><option value="bright">Bright</option><option value="vintage">Vintage</option></select> <button onclick="doEdit()">Edit</button> <button onclick="cr()">My credits</button></details>
+<canvas id="bg" style="position:fixed;inset:0;z-index:-1;pointer-events:none"></canvas>
+<dialog id="st" style="background:#0f2c46;color:#eaf6ff;border:1px solid #5eead4;border-radius:16px;min-width:260px"><h3>Settings</h3><p id="features" style="white-space:pre-line" dir="auto"></p>
+<p><label><input type="checkbox" id="anim"> Live background</label></p><p><label>Text size <input type="range" id="size" min="14" max="22"></label></p><p><label>Voice speed <input type="range" id="rate" min="0.7" max="1.3" step="0.1"></label></p>
+<p><button onclick="if(promptEvent||/iphone|ipad/i.test(navigator.userAgent))ib.click();else add('Browser menu ← Install app / Add to Home screen');st.close()">Install app</button> <button onclick="deleteChats();st.close()">Delete all chats</button> <button onclick="st.close()">Done</button></p><p>Marco GPT, created by Marco Malik</p></dialog>
+<main id="c"><img src="icon.png" alt="Marco GPT" style="display:block;width:120px;margin:16px auto;border-radius:28px"><div class="m">Your chats are saved and the owner can read them. Created by Marco Malik.</div></main>
+<div id="chip" style="padding:0 12px" dir="auto"></div><footer><button onclick="f.click()" aria-label="Upload">+</button><input type="file" id="f" hidden multiple><textarea id="q" rows="2" placeholder="Ask anything, /image, /video" dir="auto"></textarea><select id="lg" aria-label="Voice language"><option value="ur-PK">اردو</option><option value="en-US">English</option><option value="hi-IN">हिन्दी</option></select><button id="mic" onclick="listen()" aria-label="Speak">🎤</button><button id="sendBtn" onclick="send()">Send</button></footer>
+<script>
+let history=[],file=null,busy=false;
+function stored(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}}
+function add(t,cls=''){const d=document.createElement('div');d.className='m '+cls;d.dir='auto';d.textContent=t;c.append(d);c.scrollTop=c.scrollHeight;return d}
+async function api(u,b,signal){const r=await fetch(u,{signal,method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const d=await r.json();if(!r.ok)throw Error(d.error);return d}
+let ctl=null;
+async function send(){if(busy)return ctl?.abort();const t=q.value.trim();if(!t&&!file)return;busy=true;ctl=new AbortController();sendBtn.textContent='⏹ Stop';q.value='';add(t||'Attached file','me');const w=add('…');
+try{if(t.startsWith('/video ')){w.textContent='Making video, please wait…';const m=document.createElement('video');m.src=(await api('/video',{prompt:t.slice(7),seconds:8},ctl.signal)).video;m.controls=true;m.style.maxWidth='100%';w.textContent='';w.append(m,button('Download video',()=>{saveUrl(m.src,'marco.mp4')}))}
+else if(t.startsWith('/image ')){const i=new Image();i.src=(await api('/image',{prompt:t.slice(7)},ctl.signal)).image;w.textContent='';w.append(i,button('Download image',()=>{saveUrl(i.src,'marco.jpg')}))}
+else{const{reply}=await api('/chat',{message:t,history,file},ctl.signal);await typeOut(w,reply);history.push({role:'user',text:t||'Attached file'},{role:'ai',text:reply});actions(w,reply);persist()}}
+catch(e){w.textContent=e.name==='AbortError'?'Stopped':e.message;if(!q.value)q.value=t}finally{busy=false;sendBtn.textContent='Send'}}
+function persist(){try{localStorage.setItem('chat',JSON.stringify(history.slice(-30)))}catch{add('Browser storage is full')}}
+q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!busy)send()}};
+const TEXT=/(\.(txt|md|js|mjs|cjs|ts|jsx|tsx|json|html|css|py|php|java|sh|yml|yaml|toml|xml|csv|sql)|Dockerfile|\.env\.example)$/i;
+async function unzip(blob){const b=new Uint8Array(await blob.arrayBuffer()),v=new DataView(b.buffer);let e=b.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('Invalid ZIP file');
+let p=v.getUint32(e+16,true),total=0;const out=[];for(let i=0;i<v.getUint16(e+10,true);i++){const method=v.getUint16(p+10,true),csize=v.getUint32(p+20,true),size=v.getUint32(p+24,true),n=v.getUint16(p+28,true),off=v.getUint32(p+42,true),name=new TextDecoder().decode(b.subarray(p+46,p+46+n));p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+if(!TEXT.test(name)||/node_modules\/|\.git\//.test(name))continue;total+=size;if(total>6e5)throw Error('ZIP has too much text. Send only the needed files.');
+const start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true),raw=b.slice(start,start+csize);
+out.push({name,text:method===0?new TextDecoder().decode(raw):await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()})}return out}
+const b64=x=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(x)});
+async function attach(list){const all=[...list];if(!all.length)return;try{
+const media=all.find(x=>/^image\/|pdf$/.test(x.type));
+if(media){if(all.length>1)throw Error('Send one photo or PDF at a time');if(media.size>5e6)throw Error('File must be under 5 MB');file={type:media.type,data:await b64(media)}}
+else{let text='';for(const x of all){if(x.size>5e6)throw Error('Each file must be under 5 MB');const items=/\.zip$/i.test(x.name)?await unzip(x):[{name:x.name,text:await x.text()}];for(const i of items)text+='=== '+i.name+' ===\n'+i.text+'\n'}
+if(!text)throw Error('No readable text files found');if(text.length>6e5)throw Error('Files are too large together');file={type:'text/plain',data:await b64(new Blob([text]))}}
+chip.replaceChildren('📎 '+all.map(x=>x.name).join(', ')+' ',button('Remove',clearFile))}catch(e){add(e.message)}f.value=''}
+function clearFile(){file=null;chip.replaceChildren()}
+ondragover=e=>e.preventDefault();ondrop=e=>{e.preventDefault();attach(e.dataTransfer.files)};f.onchange=()=>attach(f.files);
+async function key(){try{add('Your API key (30 days). POST /api/v1/chat with Authorization: Bearer\n'+(await api('/key',{})).key)}catch(e){add(e.message)}}
+async function wa(){const phone=prompt('WhatsApp number with country code');if(!phone)return;try{add('Pairing code: '+(await api('/pair',{phone})).code+'\nWhatsApp > Linked devices > Link with phone number. Then type: .ai your question')}catch(e){add(e.message)}}
+async function cr(){try{const r=await fetch('/credits');const d=await r.json();add(r.ok?'App quota left: '+d.left+' / 15000. Resets daily at midnight UTC. This is not paid AI provider credit.':d.error)}catch(e){add(e.message)}}
+async function doEdit(){const x=ef.files[0],s=es.files[0];if(!x)return add('Choose a photo or video first');if(x.size+(s?.size||0)>30e6)return add('Files must be under 30 MB together');const w=add('Editing…');
+try{const video=x.type.startsWith('video');const{result}=await api('/edit',{file:await b64(x),song:s&&await b64(s),effect:fx.value,video});const m=document.createElement(video?'video':'img');m.src=result;m.controls=true;m.style.maxWidth='100%';const a=button('Download',()=>saveUrl(result,video?'marco.mp4':'marco.jpg'));w.textContent='';w.append(m,document.createElement('br'),a)}catch(e){w.textContent=e.message}}
+function render(w,text){w.replaceChildren();const files=[];text.split('```').forEach((part,i)=>{if(!(i%2)){w.append(part);return}
+const head=part.split('\n')[0],code=part.slice(head.length+1),lang=head.split(' ')[0];
+const name=(head.match(/file:(\S+)/)?.[1]||({html:'index.html',js:'index.js',javascript:'index.js',python:'main.py',css:'style.css',json:'data.json'}[lang]||'code.txt')).replace(/^[./\\]+/,'');
+files.push({name,code});const pre=document.createElement('pre');pre.textContent=code;
+w.append(name,pre,button('Copy code',b=>{navigator.clipboard.writeText(code);b.textContent='Copied'}),button('Download '+name,()=>save(new Blob([code]),name.split('/').pop())));
+if(/\.html?$/.test(name))w.append(button('Deploy website',async b=>{try{const{url}=await api('/deploy',{html:code});const a=document.createElement('a');a.href=url;a.target='_blank';a.textContent=location.origin+url;a.style.color='#5eead4';b.replaceWith(a)}catch(e){add(e.message)}}))});
+if(files.length)w.append(document.createElement('br'),button('Download all as ZIP',()=>save(zip(files),'marco-project.zip')))}
+function button(label,fn){const b=document.createElement('button');b.textContent=label;b.style.margin='3px';b.onclick=()=>fn(b);return b}
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+async function saveUrl(url,name){try{save(await(await fetch(url)).blob(),name)}catch{add('Download failed. Try again.')}}
+function crc32(d){let c=-1;for(const x of d){c^=x;for(let k=0;k<8;k++)c=(c>>>1)^(0xedb88320&-(c&1))}return(c^-1)>>>0}
+function zip(files){const enc=new TextEncoder(),out=[],dir=[],seen=new Set();let off=0;
+const rec=(size,fields)=>{const v=new DataView(new ArrayBuffer(size));for(const[p,n,val]of fields)n===2?v.setUint16(p,val,true):v.setUint32(p,val,true);return new Uint8Array(v.buffer)};
+for(const f of files){let name=f.name;for(let i=2;seen.has(name);i++)name=i+'-'+f.name;seen.add(name);const n=enc.encode(name),d=enc.encode(f.code),c=crc32(d);
+const local=rec(30,[[0,4,0x04034b50],[4,2,20],[6,2,0x800],[12,2,33],[14,4,c],[18,4,d.length],[22,4,d.length],[26,2,n.length]]);
+dir.push(rec(46,[[0,4,0x02014b50],[4,2,20],[6,2,20],[8,2,0x800],[14,2,33],[16,4,c],[20,4,d.length],[24,4,d.length],[28,2,n.length],[42,4,off]]),n);
+out.push(local,n,d);off+=30+n.length+d.length}
+const size=dir.reduce((s,x)=>s+x.length,0),count=dir.length/2;
+return new Blob([...out,...dir,rec(22,[[0,4,0x06054b50],[8,2,count],[10,2,count],[12,4,size],[16,4,off]])],{type:'application/zip'})}
+async function status(){try{const s=await(await fetch('/status')).json(),n={chat:'چیٹ',image:'تصویر',video:'ویڈیو',deploy:'ویب سائٹ ڈپلائے'};features.textContent=Object.entries(n).map(([k,v])=>(s[k]?'✅ ':'❌ ')+v).join('\n')}catch{features.textContent='Status unavailable'}}
+async function typeOut(w,text){const step=Math.max(4,Math.ceil(text.length/60));for(let i=step;i<text.length;i+=step){w.textContent=text.slice(0,i);c.scrollTop=c.scrollHeight;await new Promise(r=>setTimeout(r,20))}render(w,text)}
+function chips(){const box=document.createElement('div');for(const t of ['میرے لیے ویب سائٹ بناؤ','WhatsApp بوٹ کی فائل بناؤ','ایک اچھی کہانی سناؤ','/image a beautiful mountain lake']){const b=document.createElement('button');b.textContent=t;b.style.margin='4px';b.onclick=()=>{q.value=t;box.remove();send()};box.append(b)}c.append(box)}
+function saved(){const a=stored('chats',[]);return Array.isArray(a)?a:[]}
+function listChats(){old.replaceChildren(new Option('Old chats',''),...saved().map((x,i)=>new Option(x.title,i)))}
+function archive(list){if(history.length)list.unshift({title:history[0].text.slice(0,30),h:history.slice(-30)});try{localStorage.setItem('chats',JSON.stringify(list.slice(0,15)))}catch{add('Browser storage is full')}}
+function reset(){ctl?.abort();history=[];clearFile();localStorage.removeItem('chat');c.replaceChildren()}
+function newChat(){if(busy)return add('Wait for the reply or press Stop');archive(saved());reset();listChats();add('السلام علیکم! میں Marco GPT ہوں۔ آج کیا بنائیں؟');chips()}
+function openChat(){if(busy||old.value==='')return;const list=saved(),[x]=list.splice(+old.value,1);archive(list);reset();history=x.h;persist();restore();listChats()}
+function deleteChats(){if(busy)return;localStorage.removeItem('chats');reset();listChats();chips()}
+function restore(){history=stored('chat',[]);if(!Array.isArray(history))history=[];history=history.filter(h=>h&&typeof h.text==='string'&&['user','ai'].includes(h.role));for(const h of history){const d=add('',h.role==='user'?'me':'');if(h.role==='ai'){render(d,h.text);actions(d,h.text)}else d.textContent=h.text}if(!history.length)chips()}
+function actions(w,text){const bar=document.createElement('div');const btn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>fn(b);bar.append(b,' ')};
+btn('👍 Like',async b=>{try{await api('/like',{text});b.textContent='👍 Liked';b.disabled=true}catch(e){add(e.message)}});
+btn('📋 Copy',async b=>{await navigator.clipboard.writeText(text);b.textContent='Copied'});
+btn('🔊 سنیں',()=>speak(text));w.append(bar)}
+function speak(text){const s=window.speechSynthesis;if(!s)return add('This browser cannot read aloud');if(s.speaking)return s.cancel();
+const v=s.getVoices().find(v=>v.lang.replace('_','-').toLowerCase()==='ur-pk');if(!v)return add('اس فون میں پاکستانی اردو آواز موجود نہیں۔ فون کی Text-to-speech سیٹنگ سے اردو (پاکستان) آواز ڈاؤنلوڈ کریں۔');
+for(const part of text.replace(/```[\s\S]*?```/g,' ').match(/[\s\S]{1,180}(\s|$)|[\s\S]{1,180}/g)||[]){const u=new SpeechSynthesisUtterance(part);u.voice=v;u.lang=v.lang;u.rate=+rate.value;s.speak(u)}}
+window.speechSynthesis?.getVoices();
+let rec=null;
+function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return add('Voice typing is not supported here. Try Chrome.');if(rec)return rec.stop();
+rec=new R();rec.lang=lg.value;rec.continuous=true;rec.interimResults=true;const before=q.value;mic.textContent='⏹';
+rec.onresult=e=>{q.value=(before+' '+[...e.results].map(r=>r[0].transcript).join('')).trim()};
+rec.onerror=e=>add('Microphone: '+e.error);rec.onend=()=>{rec=null;mic.textContent='🎤'};rec.start()}
+onload=async()=>{try{const{clientId,provider}=await(await fetch('/config')).json();add('AI mode: '+provider+'. The 15,000 daily app quota is not provider money. Ollama chat needs a running local model; hosting is not included.');const show=u=>{g.textContent='Guest';if(u.admin){const a=document.createElement('a');a.href='admin.html';a.textContent=' Admin';a.style.color='#5eead4';g.append(a)}};
+if(!clientId){try{show(await api('/guest',{}))}catch(e){add(e.message)}return}
+if(!window.google?.accounts?.id)return add('Google sign-in could not load. Check your connection.');google.accounts.id.initialize({client_id:clientId,callback:async x=>{try{const u=await api('/login',x);g.textContent=u.email;if(u.admin){const a=document.createElement('a');a.href='admin.html';a.textContent=' Admin';a.style.color='#5eead4';g.append(a)}}catch(e){add(e.message)}}});google.accounts.id.renderButton(g,{size:'medium'})}catch(e){add('Could not initialize: '+e.message)}};
+const cfg={anim:true,size:16,rate:1,...stored('cfg',{})};
+anim.checked=cfg.anim;size.value=cfg.size;rate.value=cfg.rate;document.body.style.fontSize=cfg.size+'px';
+st.oninput=()=>{Object.assign(cfg,{anim:anim.checked,size:+size.value,rate:+rate.value});document.body.style.fontSize=cfg.size+'px';localStorage.setItem('cfg',JSON.stringify(cfg))};
+const x=bg.getContext('2d'),dots=Array.from({length:55},()=>({x:Math.random(),y:Math.random(),a:(Math.random()-.5)/900,b:(Math.random()-.5)/900}));
+function draw(){requestAnimationFrame(draw);if(bg.width!==innerWidth||bg.height!==innerHeight){bg.width=innerWidth;bg.height=innerHeight}if(!cfg.anim)return x.clearRect(0,0,bg.width,bg.height);x.clearRect(0,0,bg.width,bg.height);x.fillStyle=x.strokeStyle='#5eead4';
+for(const p of dots){p.x=(p.x+p.a+1)%1;p.y=(p.y+p.b+1)%1;const X=p.x*bg.width,Y=p.y*bg.height;x.globalAlpha=.7;x.fillRect(X,Y,2,2);for(const o of dots){const d=Math.hypot(X-o.x*bg.width,Y-o.y*bg.height);if(d<100){x.globalAlpha=(1-d/100)*.25;x.beginPath();x.moveTo(X,Y);x.lineTo(o.x*bg.width,o.y*bg.height);x.stroke()}}}}
+draw();restore();listChats();
+
+// Install banner: shown once per visit until dismissed or installed
+let promptEvent=null;const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const banner=on=>{inst.hidden=!on;inst.style.display=on?'flex':'none'};banner(false);
+const dismissed=()=>stored('noinstall',false);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e;try{localStorage.removeItem('installed')}catch{}if(!standalone&&!dismissed())banner(true)});
+addEventListener('appinstalled',()=>{banner(false);promptEvent=null;localStorage.setItem('installed','true')});
+il.onclick=()=>{banner(false);localStorage.setItem('noinstall','true')};
+ib.onclick=async()=>{if(promptEvent){promptEvent.prompt();await promptEvent.userChoice;promptEvent=null;banner(false)}else add('Safari: Share ← Add to Home Screen')};
+if(/iphone|ipad/i.test(navigator.userAgent)&&!standalone&&!dismissed())banner(true);
+navigator.serviceWorker?.register('sw.js').catch(()=>{});
+</script></body></html>

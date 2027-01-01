@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(),'marco-credits-'));
+fs.writeFileSync(path.join(dir,'credits.json'),JSON.stringify({expired:{day:'2000-01-01',left:0}}));
+process.env.DATA_DIR=dir;
+const {balance,spend,refund,DAILY}=await import('../credits.js');
+test('daily app quota starts at 15000; it is not provider credit',()=>assert.equal(balance('new'),15000));
+test('chat cost is deducted and insufficient balances are refused',()=>{assert.equal(spend('chat',10),true);assert.equal(balance('chat'),14990);assert.equal(spend('chat',15000),false);assert.equal(balance('chat'),14990)});
+test('failed request can be refunded without creating extra credits',()=>{spend('failed',10);refund('failed',10,new Date().toISOString().slice(0,10));assert.equal(balance('failed'),DAILY);refund('failed',10,new Date().toISOString().slice(0,10));assert.equal(balance('failed'),DAILY)});
+test('quota resets at the next UTC day and stale refunds cannot add credits',()=>{assert.equal(balance('expired'),DAILY);spend('expired',10);refund('expired',10,'2000-01-01');assert.equal(balance('expired'),14990)});
+test('negative credit costs cannot increase quota',()=>assert.throws(()=>spend('chat',-10),/Invalid/));
+test('special property names are safe quota identities',()=>{assert.equal(balance('__proto__'),DAILY);assert.equal(spend('__proto__',10),true);assert.equal(balance('__proto__'),14990)});
+test.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
